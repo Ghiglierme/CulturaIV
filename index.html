@@ -1,0 +1,975 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Archivio delle Origini Digitali</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: canvas WebGL a tutto schermo, HUD 2D da disegno tecnico sopra; timeline a destra, scheda opera a sinistra, barra modalità in basso. */
+:root{
+  --bg:#08090d;
+  --ink:#e9e4d6;
+  --ink-dim:#8d909b;
+  --line:rgba(233,228,214,.18);
+  --panel:rgba(9,10,15,.74);
+  --amber:#f59e0b;
+  --coral:#f43f5e;
+  --cyan:#06b6d4;
+  --display:'Cormorant Garamond','Iowan Old Style',Georgia,serif;
+  --mono:'IBM Plex Mono',ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:var(--bg);color:var(--ink);font-family:var(--mono);font-size:11px;letter-spacing:.06em;-webkit-font-smoothing:antialiased}
+#root{position:relative;width:100%;height:100%;overflow:hidden}
+*{box-sizing:border-box}
+button{font:inherit;letter-spacing:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
+.boot{position:absolute;inset:0;display:grid;place-items:center;color:var(--ink-dim);text-transform:uppercase;letter-spacing:.28em}
+
+.stage{position:absolute;inset:0}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.hud{position:absolute;inset:0;pointer-events:none}
+.hud button,.hud .panel,.hud aside,.subbar,.modebar,.crumb .path{pointer-events:auto}
+
+/* breadcrumb */
+.crumb{position:absolute;left:16px;top:calc(14px + env(safe-area-inset-top,0px));display:flex;align-items:center;gap:10px;max-width:calc(100% - 32px);text-transform:uppercase;font-size:11px}
+.crumb .path{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:7px 10px;background:var(--panel);border:1px solid var(--line)}
+.crumb .sep{color:var(--ink-dim)}
+.crumb .cur{color:var(--ink)}
+.crumb .dim{color:var(--ink-dim)}
+.crumb .sw{width:7px;height:7px;background:var(--c);display:inline-block}
+.iconbtn{display:inline-grid;place-items:center;width:30px;height:30px;border:1px solid var(--line);background:var(--panel);color:var(--ink-dim)}
+.iconbtn:hover{color:var(--ink);border-color:var(--ink-dim)}
+.stamp{position:absolute;right:16px;top:calc(14px + env(safe-area-inset-top,0px));text-align:right;color:var(--ink-dim);text-transform:uppercase;font-size:10px;line-height:1.7}
+.stamp b{font-weight:500;color:var(--ink)}
+
+/* hero */
+.hero{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;text-align:center;padding:0 16px;animation:fade 1.4s ease both}
+.hero h1{font-family:var(--display);font-weight:300;font-size:clamp(2.3rem,6.4vw,5.6rem);line-height:1.02;margin:0;letter-spacing:.005em;text-wrap:balance;text-shadow:0 0 40px rgba(8,9,13,.9)}
+.hero p{margin:18px 0 0;text-transform:uppercase;letter-spacing:.26em;font-size:11px;color:var(--ink-dim);text-shadow:0 0 18px #08090d}
+.hero .legend{display:flex;gap:18px;flex-wrap:wrap;justify-content:center;margin-top:20px;text-transform:uppercase;font-size:10px;color:var(--ink)}
+.hero .legend span{display:inline-flex;gap:7px;align-items:center}
+.hero .legend i{width:8px;height:8px;background:var(--c);display:inline-block}
+.enter{pointer-events:auto;margin-top:34px;width:88px;height:88px;border-radius:50%;border:1px solid var(--ink);display:grid;place-items:center;text-transform:uppercase;letter-spacing:.24em;font-size:11px;background:rgba(8,9,13,.45);backdrop-filter:blur(3px);transition:background .3s,color .3s}
+.enter:hover{background:var(--ink);color:var(--bg)}
+.hero .drop{width:1px;height:clamp(40px,9vh,110px);background:linear-gradient(var(--ink),transparent)}
+
+/* bottom bars */
+.dock{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;align-items:center;gap:8px;width:max-content;max-width:calc(100% - 32px)}
+.subbar{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;padding:6px;background:var(--panel);border:1px solid var(--line);text-transform:uppercase;font-size:10.5px}
+.subbar .lbl{color:var(--ink-dim);padding:0 6px}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border:1px solid var(--line);color:var(--ink-dim);text-transform:uppercase;transition:color .2s,border-color .2s,background .2s}
+.chip .dot{width:7px;height:7px;background:var(--c,var(--ink));opacity:.45;transition:opacity .2s}
+.chip:hover{color:var(--ink)}
+.chip[aria-pressed="true"]{color:var(--ink);border-color:var(--c,var(--ink));background:rgba(233,228,214,.05)}
+.chip[aria-pressed="true"] .dot{opacity:1}
+.chip.go{border-color:var(--ink-dim);color:var(--ink)}
+.chip.go:hover{background:var(--ink);color:var(--bg)}
+.modebar{display:flex;background:var(--panel);border:1px solid var(--line)}
+.modebar button{display:flex;align-items:center;gap:8px;padding:11px 16px;text-transform:uppercase;color:var(--ink-dim);border-right:1px solid var(--line);transition:color .2s,background .2s}
+.modebar button:last-child{border-right:0}
+.modebar button:hover{color:var(--ink)}
+.modebar button[aria-pressed="true"]{color:var(--bg);background:var(--ink)}
+.cap-s{display:none}
+.hint{color:var(--ink-dim);text-transform:uppercase;font-size:10px;letter-spacing:.14em;text-align:center}
+.tourline{color:var(--ink);padding:0 6px}
+
+/* hover label */
+.hover-label{position:absolute;left:0;top:0;opacity:0;pointer-events:none;white-space:nowrap;padding:5px 8px;background:rgba(8,9,13,.82);border:1px solid var(--c,var(--line));color:var(--ink);text-transform:uppercase;font-size:10.5px;will-change:transform}
+
+/* timeline */
+.timeline{position:absolute;right:calc(10px + env(safe-area-inset-right,0px));top:76px;bottom:108px;width:130px;pointer-events:none}
+.timeline svg{position:absolute;inset:0;overflow:visible}
+.tl-dot{position:absolute;width:18px;height:18px;display:grid;place-items:center;pointer-events:auto;transition:opacity .4s}
+.tl-dot i{display:block;width:7px;height:7px;border:1px solid var(--c);background:var(--bg);transition:transform .2s,background .2s}
+.tl-dot:hover i,.tl-dot:focus-visible i{background:var(--c);transform:scale(1.5)}
+.tl-dot.sel i{background:var(--c);transform:scale(1.7)}
+.tl-tip{position:absolute;padding:4px 7px;white-space:nowrap;background:rgba(8,9,13,.9);border:1px solid var(--c);text-transform:uppercase;font-size:10px;pointer-events:none;transform:translateY(-50%)}
+.tl-title{position:absolute;right:0;top:-22px;font-size:10px;color:var(--ink-dim);text-transform:uppercase;letter-spacing:.18em}
+
+/* drawer */
+.drawer{position:absolute;left:16px;top:62px;bottom:104px;width:340px;max-width:calc(100% - 32px);display:flex;flex-direction:column;background:rgba(9,10,15,.86);backdrop-filter:blur(6px);border:1px solid var(--line);animation:slide .45s cubic-bezier(.2,.8,.2,1) both;overflow:hidden}
+.drawer .punch{height:14px;flex:none;background:repeating-linear-gradient(90deg,transparent 0 9px,var(--line) 9px 10px);border-bottom:1px solid var(--line)}
+.drawer .scroll{overflow:auto;padding:16px;display:flex;flex-direction:column;gap:16px;min-height:0}
+.drawer header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.drawer .code{font-size:15px;letter-spacing:.1em;color:var(--ink)}
+.badge{display:inline-flex;align-items:center;gap:8px;margin-top:8px;padding:5px 9px;border:1px solid var(--c);text-transform:uppercase;font-size:10.5px;color:var(--ink)}
+.badge i{width:7px;height:7px;background:var(--c)}
+.specs{display:grid;margin:0;border-top:1px solid var(--line)}
+.specs div{display:grid;grid-template-columns:104px 1fr;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);text-transform:uppercase}
+.specs dt{color:var(--ink-dim)}
+.specs dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.media{position:relative;aspect-ratio:16/10;max-width:100%;border:1px solid var(--line);background:repeating-linear-gradient(135deg,transparent 0 9px,rgba(233,228,214,.06) 9px 10px);display:grid;place-items:center;color:var(--ink-dim);text-transform:uppercase;font-size:10px;letter-spacing:.2em;text-align:center}
+.media::before,.media::after{content:"";position:absolute;width:14px;height:14px;border:1px solid var(--c)}
+.media::before{left:-1px;top:-1px;border-right:0;border-bottom:0}
+.media::after{right:-1px;bottom:-1px;border-left:0;border-top:0}
+.ph{margin:0;color:var(--ink-dim);line-height:1.7;letter-spacing:.03em;font-size:11.5px}
+.drawer h3{margin:0;font-weight:500;font-size:10.5px;text-transform:uppercase;letter-spacing:.18em;color:var(--ink-dim)}
+.links{display:flex;flex-direction:column;gap:6px}
+.link{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;padding:9px 10px;border:1px solid var(--line);text-align:left;text-transform:uppercase;transition:border-color .2s,background .2s}
+.link:hover{border-color:var(--c);background:rgba(233,228,214,.04)}
+.link i{width:7px;height:7px;background:var(--c)}
+.link small{display:block;color:var(--ink-dim);font-size:10px;margin-top:2px}
+
+.err{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--ink-dim);line-height:1.8;text-transform:uppercase;letter-spacing:.16em}
+
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes slide{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.hero,.drawer{animation:none}}
+
+@media (max-width:760px){
+  .stamp{display:none}
+  .timeline{width:112px;bottom:176px;top:70px}
+  .drawer{left:0;right:0;top:auto;bottom:0;width:auto;max-width:none;max-height:52vh;border-left:0;border-right:0;border-bottom:0}
+  .dock{bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+  .modebar button{padding:10px 10px}
+  .cap-l{display:none}.cap-s{display:inline}
+  .hint{display:none}
+  .hero p{letter-spacing:.16em}
+}
+</style>
+
+<div id="root"><div class="boot">Caricamento nuvola di punti…</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://unpkg.com/htm@3.1.1/dist/htm.umd.js"></script>
+<script src="https://unpkg.com/lucide@0.263.1/dist/umd/lucide.min.js"></script>
+
+<script id="engine-src">
+/* ============ DATI SEGNAPOSTO ============ */
+const MOVS = [
+  { key:'programmata', name:'ARTE PROGRAMMATA', short:'Programmata', color:'#f59e0b', cx:-14 },
+  { key:'fluxus',      name:'FLUXUS',           short:'Fluxus',      color:'#f43f5e', cx:0 },
+  { key:'computer',    name:'COMPUTER ART',     short:'Computer Art',color:'#06b6d4', cx:14 }
+];
+const PNAME = { S:'Serialità', C:'Caso & Algoritmo', P:'Partecipazione' };
+const PRINCIPLES = [
+  { key:'all', label:'Tutti i collegamenti' },
+  { key:'C',   label:'Caso & Algoritmo' },
+  { key:'P',   label:'Partecipazione' },
+  { key:'S',   label:'Serialità' }
+];
+const YEARS = [
+  [1958,1960,1962,1964,1967,1969],
+  [1960,1962,1963,1965,1966,1970],
+  [1963,1965,1966,1968,1970,1972]
+];
+const TAGS = [
+  ['S','SC','PS','C','S','PC'],
+  ['C','P','CP','PS','C','P'],
+  ['SC','C','S','CS','P','SP']
+];
+const BAY = 12, NBAY = 6, Z_START = 6, Z_END = -92;
+const ITEMS = [];
+MOVS.forEach((mv, m) => {
+  for (let i = 0; i < NBAY; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const code = 'OPERA_0' + (i + 1);
+    ITEMS.push({
+      id: m + '-' + i, m, i, side, year: YEARS[m][i], tags: TAGS[m][i].split(''),
+      code, label: code + ' // ' + mv.name,
+      pos: [mv.cx + side * 2.4, 2.6, -6 - BAY * i]
+    });
+  }
+});
+const ITEM_BY_ID = {}; ITEMS.forEach(it => ITEM_BY_ID[it.id] = it);
+const shared = (a, b) => a.tags.filter(t => b.tags.includes(t)).length;
+function candidates(it, m2, key) {
+  return ITEMS.filter(o => o.m === m2 && (key === 'all' ? shared(it, o) > 0 : (it.tags.includes(key) && o.tags.includes(key))))
+    .map(o => ({ o, s: shared(it, o) * 10 - Math.abs(o.year - it.year) }))
+    .sort((a, b) => b.s - a.s).map(c => c.o);
+}
+function linksFor(it) {            // per la scheda: fino a 2 collegamenti per movimento
+  const out = [];
+  for (let m2 = 0; m2 < 3; m2++) if (m2 !== it.m) candidates(it, m2, 'all').slice(0, 2).forEach(o => out.push(o));
+  return out;
+}
+function edgesFor(key) {            // per la rete: 1 collegamento migliore per movimento
+  const mem = ITEMS.filter(it => key === 'all' || it.tags.includes(key));
+  const seen = new Set(), out = [];
+  mem.forEach(it => { for (let m2 = 0; m2 < 3; m2++) { if (m2 === it.m) continue;
+    const c = candidates(it, m2, key)[0]; if (!c) continue;
+    const k = [it.id, c.id].sort().join('|'); if (!seen.has(k)) { seen.add(k); out.push([it.id, c.id]); } } });
+  return out;
+}
+const zToP = z => Math.min(1, Math.max(0, (Z_START - z) / (Z_START - Z_END)));
+const pToZ = p => Z_START + (Z_END - Z_START) * p;
+
+/* ============ UTILITÀ ============ */
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+/* ============ NUVOLA DI PUNTI: ARCHITETTURA ============ */
+class Cloud {
+  constructor(R){ this.R=R; this.P=[]; this.S=[]; this.C=[]; this.Z=[]; this.D=[]; this.K=[]; this.M=[]; }
+  add(x,y,z,col,a,size,kind,mov){
+    const R=this.R;
+    this.P.push(x,y,z);
+    this.S.push(x+(R()-.5)*16, y*.5+1.5+R()*10, z+(R()-.5)*16);
+    this.C.push(col[0],col[1],col[2],a);
+    this.Z.push(size*(.8+R()*.5));
+    this.D.push(R()); this.K.push(kind); this.M.push(mov);
+  }
+  get n(){ return this.K.length; }
+}
+// kind: 0 pavimento, 1 muratura (si dissolve), 2 luce/portali, 3 foschia, 4 monumenti, 5 stelle
+function buildCloud(THREE){
+  const R = mulberry(1962), cl = new Cloud(R);
+  const neu = () => { const t = R()*.7; return [.93-.23*t, .9-.14*t, .82+.04*t]; };
+  const mc = MOVS.map(m => { const c = new THREE.Color(m.color); return [c.r, c.g, c.b]; });
+
+  function arcade(o){
+    const { x, z0, dir, n, bay, pier, spring, top, dens, thick } = o;
+    const uc = bay/2, r = bay/2 - pier/2, Z = u => z0 + dir*u;
+    const inOpen = (u,y) => { const du = Math.abs(u-uc); if (du >= r) return false; return y < spring || (y-spring)*(y-spring) + du*du < r*r; };
+    const free = bay*top - (2*r*spring + Math.PI*r*r/2);
+    for (let b=0;b<n;b++){
+      const zb = bay*b, cnt = Math.round(free*dens);
+      let got=0, tries=0;
+      while (got<cnt && tries<cnt*6){ tries++;
+        const u=R()*bay, y=R()*top; if (inOpen(u,y)) continue; got++;
+        cl.add(x+(R()-.5)*thick, y, Z(zb+u), neu(), .12+R()*.2, .1, 1, 0);
+      }
+      for (const f of [-.28,.28]){
+        for (let k=0;k<=64;k++){ const th=Math.PI*k/64; cl.add(x+f, spring+r*Math.sin(th), Z(zb+uc-r*Math.cos(th)), neu(), .55, .15, 1, 0); }
+        for (const s of [-1,1]) for (let y=0;y<=spring;y+=.22) cl.add(x+f, y, Z(zb+uc+s*r), neu(), .45, .13, 1, 0);
+      }
+    }
+    for (let b=0;b<=n;b++) for (const s of [-1,1]){
+      const u = bay*b + s*pier/2; if (u<0 || u>bay*n) continue;
+      for (let y=0;y<=top;y+=.24) cl.add(x+(R()-.5)*.2, y, Z(u), neu(), .38, .12, 1, 0);
+    }
+    for (let u=0;u<=bay*n;u+=.2) for (const [y,a] of [[top,.6],[top-.55,.32],[.35,.3]]) cl.add(x+(R()-.5)*thick, y, Z(u), neu(), a, .12, 1, 0);
+  }
+
+  function floor(o){
+    const { x0,x1,z0,z1,Tx,Tz,dens,tint } = o;           // z0 > z1
+    const nx = Math.round((x1-x0)/Tx), nz = Math.round((z0-z1)/Tz);
+    for (let i=0;i<=nx;i++) for (let z=z1; z<=z0; z+=.5) cl.add(x0+i*Tx, 0, z, neu(), .26, .1, 0, 0);
+    for (let j=0;j<=nz;j++) for (let x=x0; x<=x1; x+=.5) cl.add(x, 0, z0-j*Tz, neu(), .26, .1, 0, 0);
+    for (let i=0;i<nx;i++) for (let j=0;j<nz;j++){
+      const par = (i+j)&1, cnt = Math.round(Tx*Tz*dens*(par ? 1 : .35));
+      for (let k=0;k<cnt;k++){
+        const x = x0+(i+R())*Tx, z = z0-(j+R())*Tz;
+        if (par && tint >= 0) cl.add(x, R()*.04, z, mc[tint], .14+R()*.14, .11, 0, tint+1);
+        else cl.add(x, R()*.04, z, neu(), par ? .2 : .12, .1, 0, 0);
+      }
+    }
+  }
+
+  function facade(){
+    const W=20, top=14, spring=6.2, r=4.2;
+    const inOpen = (x,y) => MOVS.some(m => { const du=Math.abs(x-m.cx); return du<r && (y<spring || (y-spring)*(y-spring)+du*du<r*r); });
+    const cnt = Math.round((2*W*top - 3*(2*r*spring+Math.PI*r*r/2))*5);
+    let got=0, tries=0;
+    while (got<cnt && tries<cnt*6){ tries++; const x=(R()*2-1)*W, y=R()*top; if (inOpen(x,y)) continue; got++; cl.add(x, y, (R()-.5)*.5, neu(), .12+R()*.2, .1, 1, 0); }
+    MOVS.forEach((m,k) => {
+      for (const f of [-.3,.3]){
+        for (let a=0;a<=70;a++){ const th=Math.PI*a/70; cl.add(m.cx-r*Math.cos(th), spring+r*Math.sin(th), f, mc[k], .95, .19, 2, k+1); }
+        for (const s of [-1,1]) for (let y=0;y<=spring;y+=.2) cl.add(m.cx+s*r, y, f, mc[k], .8, .15, 2, k+1);
+      }
+      for (let q=0;q<220;q++) cl.add(m.cx+(R()*2-1)*(r-.4), R()*(spring+r*.8), -R()*4, mc[k], .1+R()*.16, .32, 2, k+1);
+      for (let q=0;q<420;q++){ const z=R()*10; cl.add(m.cx+(R()*2-1)*(r+z*.45), 0, z, mc[k], .3*(1-z/10)+.03, .13, 2, k+1); }
+    });
+    for (let x=-W;x<=W;x+=.2) for (const [y,a] of [[top,.65],[top-.6,.3],[.35,.3]]) cl.add(x, y, (R()-.5)*.4, neu(), a, .12, 1, 0);
+    for (const s of [-1,1]) for (let y=0;y<=top;y+=.22) cl.add(s*W, y, 0, neu(), .5, .13, 1, 0);
+  }
+
+  function tower(cx,cz){
+    const rings = [[0.3,6.2],[6,6.2],[12,6.2],[12,4.7],[18,4.7],[19.4,3.4]];
+    rings.forEach(([y,r]) => { for (let a=0;a<TAU;a+=.035) cl.add(cx+Math.cos(a)*r, y, cz+Math.sin(a)*r, neu(), .6, .15, 4, 0); });
+    const cols = (n,r,y0,y1) => { for (let k=0;k<n;k++){ const a=k*TAU/n; for (let y=y0;y<=y1;y+=.22) cl.add(cx+Math.cos(a)*r, y, cz+Math.sin(a)*r, neu(), .6, .14, 4, 0); } };
+    cols(16,6.2,.3,12); cols(12,4.7,12,18);
+    const n=16, r=6.2;
+    for (let k=0;k<n;k++) for (let t=0;t<=1;t+=.04){ const a=(k+t)*TAU/n; cl.add(cx+Math.cos(a)*r, 5.2+2.1*Math.sin(Math.PI*t), cz+Math.sin(a)*r, neu(), .55, .13, 4, 0); }
+    for (let q=0;q<900;q++){ const a=R()*TAU, y=R()*12; cl.add(cx+Math.cos(a)*6.1, y, cz+Math.sin(a)*6.1, neu(), .1+R()*.12, .1, 4, 0); }
+    for (let k=0;k<12;k++){ const a=k*TAU/12; for (let t=0;t<=1;t+=.05) cl.add(cx+Math.cos(a)*4.7*(1-t), 18+t*3.4, cz+Math.sin(a)*4.7*(1-t), neu(), .5, .13, 4, 0); }
+  }
+  function sphere(cx,cy,cz,r,n){ for (let k=0;k<n;k++){ const yy=1-2*(k+.5)/n, rr=Math.sqrt(1-yy*yy), ph=k*2.39996; cl.add(cx+Math.cos(ph)*rr*r, cy+yy*r, cz+Math.sin(ph)*rr*r, neu(), .6, .14, 4, 0); } }
+  function pole(cx,cz,r,h){ for (let q=0;q<420;q++){ const a=R()*TAU, y=R()*h; cl.add(cx+Math.cos(a)*r, y, cz+Math.sin(a)*r, neu(), .2+R()*.3, .12, 4, 0); }
+    for (let a=0;a<TAU;a+=.12) cl.add(cx+Math.cos(a)*r, h, cz+Math.sin(a)*r, neu(), .7, .15, 4, 0); }
+
+  /* piazza d'ingresso */
+  floor({ x0:-30, x1:30, z0:40, z1:0, Tx:4, Tz:4, dens:1.4, tint:-1 });
+  arcade({ x:-30, z0:40, dir:-1, n:4, bay:10, pier:1.2, spring:4, top:11, dens:5, thick:.5 });
+  arcade({ x:30,  z0:40, dir:-1, n:4, bay:10, pier:1.2, spring:4, top:11, dens:5, thick:.5 });
+  facade();
+  sphere(-22,10,22,1.7,380); pole(23,20,.8,14);
+  /* tre portici */
+  MOVS.forEach((m,k) => {
+    floor({ x0:m.cx-5, x1:m.cx+5, z0:0, z1:-72, Tx:2.5, Tz:2.4, dens:1.5, tint:k });
+    for (const s of [-1,1]) arcade({ x:m.cx+s*5, z0:0, dir:-1, n:NBAY, bay:BAY, pier:1.2, spring:3.6, top:11, dens:5, thick:.5 });
+    for (let q=0;q<900;q++) cl.add(m.cx+(R()*2-1)*5, Math.pow(R(),1.5)*10.5+.4, -R()*72, mc[k], .05+R()*.11, .3, 3, k+1);
+  });
+  /* piazza della convergenza */
+  floor({ x0:-30, x1:30, z0:-72, z1:-120, Tx:4, Tz:4, dens:1.4, tint:-1 });
+  arcade({ x:-30, z0:-72, dir:-1, n:4, bay:12, pier:1.2, spring:4, top:11, dens:5, thick:.5 });
+  arcade({ x:30,  z0:-72, dir:-1, n:4, bay:12, pier:1.2, spring:4, top:11, dens:5, thick:.5 });
+  tower(0,-106); sphere(22,13,-92,2.2,460); pole(-20,-92,.9,16);
+  MOVS.forEach((m,k) => { for (let t=0;t<=1;t+=.012) cl.add(m.cx*(1-t), .05, -72-t*28, mc[k], .6, .15, 2, k+1); });
+  /* stelle */
+  for (let q=0;q<700;q++){ const a=R()*TAU, b=Math.acos(R()*1.7-.7), rad=320+R()*160; cl.add(Math.cos(a)*Math.sin(b)*rad, Math.abs(Math.cos(b))*rad*.6+20, -46+Math.sin(a)*Math.sin(b)*rad, neu(), .2+R()*.3, 1.1, 5, 0); }
+  return cl;
+}
+const TAU = Math.PI*2;
+
+const VERT = `
+attribute vec3 aScatter; attribute vec4 aColor; attribute float aSize; attribute float aSeed; attribute float aKind; attribute float aMov;
+uniform float uTime, uScale, uDissolve, uWallDensity, uFog, uMinPx, uBoost;
+uniform vec3 uMovVis;
+varying vec4 vColor;
+void main(){
+  vec3 p = position;
+  float wall = step(0.5,aKind)*step(aKind,1.5);
+  float diss = wall * smoothstep(aSeed*0.55, aSeed*0.55+0.45, uDissolve);
+  vec3 drift = vec3(sin(uTime*0.30+aSeed*40.0), cos(uTime*0.25+aSeed*31.0), sin(uTime*0.22+aSeed*17.0))*0.9;
+  p = mix(p, aScatter+drift, diss);
+  p += vec3(sin(uTime*0.6+aSeed*80.0), cos(uTime*0.5+aSeed*60.0), sin(uTime*0.55+aSeed*70.0))*0.03;
+  vec4 mv = modelViewMatrix*vec4(p,1.0);
+  float dist = max(-mv.z, 0.5);
+  gl_Position = projectionMatrix*mv;
+  gl_PointSize = clamp(aSize*uScale/dist, uMinPx, 18.0);
+  float vis = 1.0;
+  if (aMov>0.5) vis = aMov<1.5 ? uMovVis.x : (aMov<2.5 ? uMovVis.y : uMovVis.z);
+  float s2 = fract(aSeed*7.13+0.37);
+  float keep = wall>0.5 ? clamp((uWallDensity - s2)*12.0 + 1.0, 0.0, 1.0) : 1.0;
+  float fog = exp(-uFog*uFog*dist*dist);
+  float tw = 0.78 + 0.22*sin(uTime*1.3 + aSeed*50.0);
+  float a = aColor.a * keep * vis * fog * tw * uBoost * mix(1.0, 0.6, diss);
+  vColor = vec4(aColor.rgb, a);
+}`;
+const FRAG = `
+varying vec4 vColor;
+void main(){
+  float d = length(gl_PointCoord-0.5)*2.0;
+  if (d>1.0) discard;
+  float a = 1.0-d; a = a*a*(3.0-2.0*a);
+  gl_FragColor = vec4(vColor.rgb, vColor.a*a);
+}`;
+
+/* ============ MOTORE 3D ============ */
+class Engine {
+  constructor(THREE, host, cb){
+    this.THREE = THREE; this.host = host; this.cb = cb; this.alive = true; this.dis = [];
+    const V3 = this.V3 = THREE.Vector3;
+    this.ui = { phase:'hero', mov:1, principle:'all', filters:[true,true,true], selectedId:null, tour:false };
+    this.phase = 'hero'; this.t = 0; this.last = performance.now()/1000;
+    this.w = host.clientWidth || 800; this.h = host.clientHeight || 600;
+    this.pr = Math.min(window.devicePixelRatio || 1, 2);
+
+    this.renderer = new THREE.WebGLRenderer({ antialias:false, powerPreference:'high-performance' });
+    this.renderer.setPixelRatio(this.pr);
+    this.renderer.setSize(this.w, this.h, false);
+    this.renderer.setClearColor(0x08090d, 1);
+    host.appendChild(this.renderer.domElement);
+    this.canvas = this.renderer.domElement;
+
+    this.scene = new THREE.Scene();
+    this.scene.fog = new THREE.FogExp2(0x08090d, 0.0005);
+    this.camera = new THREE.PerspectiveCamera(30, this.w/this.h, 0.1, 1400);
+
+    this.cam = { pos:new V3(120,150,-120), look:new V3(0,-4,-46), fov:30 };
+    this.orbit = { target:new V3(0,5,-40), yaw:.55, pitch:.5, dist:95 };
+    this.CC = new V3(0,9,-38);
+    this.plazaZ = 34; this.plazaZGoal = 34;
+    this.pGoal = 0; this.p = 0; this.pSent = -1;
+    this.mx = 0; this.my = 0; this.mxT = 0; this.myT = 0;
+    this.focus = null; this.hover = null; this.hoverKey = '';
+    this.touring = false; this.tourI = 0; this.tourStage = 'travel'; this.tourT = 0; this.tourHi = null;
+    this.userT = -10; this.boostUntil = 0;
+    this.diss = 0; this.wallD = 1; this.fog = 0.0005; this.movVis = [1,1,1]; this.boostA = 2.2; this.minPx = 1.8*this.pr; this.linkA = 0;
+    this.edges = []; this.members = new Set(); this.cons = new Map(); this.netKey = null;
+    this.ndc = new THREE.Vector2(); this.pointerIn = false; this.drag = null; this.dragging = false;
+    this.ray = new THREE.Raycaster();
+
+    this.buildPoints(); this.buildBoxes(); this.buildPortals(); this.buildLinks();
+    this.computeGoal(0); this.cam.pos.copy(this.goalPos); this.cam.look.copy(this.goalLook); this.cam.fov = this.goalFov;
+    this.applyCamera();
+    this.scene.updateMatrixWorld(true);
+
+    this.bind();
+    this.raf = requestAnimationFrame(() => this.tick());
+  }
+  track(o){ this.dis.push(o); return o; }
+
+  /* ---- costruzione ---- */
+  buildPoints(){
+    const T = this.THREE, cl = buildCloud(T), g = this.track(new T.BufferGeometry());
+    g.setAttribute('position', new T.BufferAttribute(new Float32Array(cl.P), 3));
+    g.setAttribute('aScatter', new T.BufferAttribute(new Float32Array(cl.S), 3));
+    g.setAttribute('aColor',   new T.BufferAttribute(new Float32Array(cl.C), 4));
+    g.setAttribute('aSize',    new T.BufferAttribute(new Float32Array(cl.Z), 1));
+    g.setAttribute('aSeed',    new T.BufferAttribute(new Float32Array(cl.D), 1));
+    g.setAttribute('aKind',    new T.BufferAttribute(new Float32Array(cl.K), 1));
+    g.setAttribute('aMov',     new T.BufferAttribute(new Float32Array(cl.M), 1));
+    this.U = { uTime:{value:0}, uScale:{value:1000}, uDissolve:{value:0}, uWallDensity:{value:1}, uFog:{value:.0005}, uMinPx:{value:1.8}, uBoost:{value:2.2}, uMovVis:{value:new T.Vector3(1,1,1)} };
+    const m = this.track(new T.ShaderMaterial({ uniforms:this.U, vertexShader:VERT, fragmentShader:FRAG, transparent:true, depthWrite:false, depthTest:false, blending:T.AdditiveBlending }));
+    this.points = new T.Points(g, m); this.points.frustumCulled = false; this.scene.add(this.points);
+    this.count = cl.n;
+  }
+  haloTexture(){
+    const T = this.THREE, c = document.createElement('canvas'); c.width = c.height = 128;
+    const x = c.getContext('2d'), g = x.createRadialGradient(64,64,0,64,64,64);
+    g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(.25,'rgba(255,255,255,.35)'); g.addColorStop(1,'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(0,0,128,128);
+    return this.track(new T.CanvasTexture(c));
+  }
+  sample(geom, n, R){
+    const T = this.THREE, g = geom.index ? geom.toNonIndexed() : geom, p = g.attributes.position, tri = p.count/3;
+    const a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3(), ar = []; let tot = 0;
+    for (let t=0;t<tri;t++){ a.fromBufferAttribute(p,t*3); b.fromBufferAttribute(p,t*3+1); c.fromBufferAttribute(p,t*3+2);
+      const s = b.clone().sub(a).cross(c.clone().sub(a)).length()/2; ar.push(s); tot += s; }
+    const out = new Float32Array(n*3);
+    for (let i=0;i<n;i++){
+      let r = R()*tot, t = 0; while (t<tri-1 && r>ar[t]){ r -= ar[t]; t++; }
+      a.fromBufferAttribute(p,t*3); b.fromBufferAttribute(p,t*3+1); c.fromBufferAttribute(p,t*3+2);
+      let u = R(), v = R(); if (u+v>1){ u = 1-u; v = 1-v; }
+      out[i*3] = a.x+u*(b.x-a.x)+v*(c.x-a.x); out[i*3+1] = a.y+u*(b.y-a.y)+v*(c.y-a.y); out[i*3+2] = a.z+u*(b.z-a.z)+v*(c.z-a.z);
+    }
+    if (g !== geom) g.dispose();
+    return out;
+  }
+  buildBoxes(){
+    const T = this.THREE, R = mulberry(7), halo = this.haloTexture();
+    const shapes = [() => new T.BoxGeometry(1.9,1.9,1.9), () => new T.CylinderGeometry(1.25,1.25,2,3), () => new T.OctahedronGeometry(1.3),
+      () => new T.BoxGeometry(1.2,2.4,1.2), () => new T.TetrahedronGeometry(1.5), () => new T.BoxGeometry(2.5,1.2,1.2)];
+    this.boxes = []; this.hits = [];
+    ITEMS.forEach((it, idx) => {
+      const mv = MOVS[it.m], col = new T.Color(mv.color), grp = new T.Group();
+      const geom = this.track(shapes[(it.i + it.m) % 6]());
+      const eg = this.track(new T.EdgesGeometry(geom));
+      const wmat = this.track(new T.LineBasicMaterial({ color:col, transparent:true, opacity:.8, depthWrite:false, blending:T.AdditiveBlending }));
+      const wire = new T.LineSegments(eg, wmat);
+      const pg = this.track(new T.BufferGeometry());
+      const sp = this.sample(geom, 300, R), inner = new Float32Array(90*3);
+      for (let k=0;k<90;k++){ inner[k*3] = (R()-.5)*1.3; inner[k*3+1] = (R()-.5)*1.3; inner[k*3+2] = (R()-.5)*1.3; }
+      const all = new Float32Array(sp.length+inner.length); all.set(sp,0); all.set(inner,sp.length);
+      pg.setAttribute('position', new T.BufferAttribute(all,3));
+      const pmat = this.track(new T.PointsMaterial({ color:col, size:.075, transparent:true, opacity:.9, depthWrite:false, blending:T.AdditiveBlending }));
+      const pts = new T.Points(pg, pmat);
+      const plg = this.track(new T.BoxGeometry(1.6,1.2,1.6)), peg = this.track(new T.EdgesGeometry(plg));
+      const plmat = this.track(new T.LineBasicMaterial({ color:0xe9e4d6, transparent:true, opacity:.42, depthWrite:false, blending:T.AdditiveBlending }));
+      const plinth = new T.LineSegments(peg, plmat); plinth.position.y = -2.0;
+      const ring = new T.Mesh(this.track(new T.RingGeometry(1.5,1.56,48)), this.track(new T.MeshBasicMaterial({ color:col, transparent:true, opacity:.6, side:T.DoubleSide, depthWrite:false, blending:T.AdditiveBlending })));
+      ring.rotation.x = -Math.PI/2; ring.position.y = -2.58;
+      const hmat = this.track(new T.SpriteMaterial({ map:halo, color:col, transparent:true, opacity:.1, depthWrite:false, blending:T.AdditiveBlending }));
+      const hs = new T.Sprite(hmat); hs.scale.set(7,7,1);
+      const spin = new T.Group(); spin.add(wire, pts);
+      const hit = new T.Mesh(this.track(new T.BoxGeometry(3.2,4.8,3.2)), this.track(new T.MeshBasicMaterial({ visible:false })));
+      hit.position.y = -.5; hit.userData = { kind:'box', id:it.id };
+      grp.add(spin, plinth, ring, hs, hit);
+      grp.position.set(it.pos[0], it.pos[1], it.pos[2]);
+      this.scene.add(grp);
+      const home = new this.V3(it.pos[0], it.pos[1], it.pos[2]);
+      this.boxes.push({ it, grp, spin, wmat, pmat, plmat, ring, hmat, hs, hit, home, cur:home.clone(), tgt:home.clone(), vis:1, hov:0, sel:0, dim:1, rnd:R() });
+      this.hits.push(hit);
+    });
+    this.boxById = {}; this.boxes.forEach(b => this.boxById[b.it.id] = b);
+  }
+  buildPortals(){
+    const T = this.THREE, halo = this.haloTexture();
+    this.portals = MOVS.map((mv, m) => {
+      const hit = new T.Mesh(this.track(new T.PlaneGeometry(8.4,10.4)), this.track(new T.MeshBasicMaterial({ visible:false, side:T.DoubleSide })));
+      hit.position.set(mv.cx, 5.2, .1); hit.userData = { kind:'portal', m };
+      const mat = this.track(new T.SpriteMaterial({ map:halo, color:new T.Color(mv.color), transparent:true, opacity:.16, depthWrite:false, blending:T.AdditiveBlending }));
+      const s = new T.Sprite(mat); s.scale.set(13,15,1); s.position.set(mv.cx,5.4,-1.5);
+      this.scene.add(hit, s);
+      return { m, hit, mat, hov:0 };
+    });
+  }
+  buildLinks(){
+    const T = this.THREE, g = this.track(new T.BufferGeometry());
+    this.linkPos = new Float32Array(80*3); this.linkCol = new Float32Array(80*3);
+    g.setAttribute('position', new T.BufferAttribute(this.linkPos,3)); g.setAttribute('color', new T.BufferAttribute(this.linkCol,3));
+    g.setDrawRange(0,0);
+    this.linkMat = this.track(new T.LineBasicMaterial({ vertexColors:true, transparent:true, opacity:0, depthWrite:false, blending:T.AdditiveBlending }));
+    this.links = new T.LineSegments(g, this.linkMat); this.links.frustumCulled = false; this.links.visible = false;
+    this.scene.add(this.links);
+    this.movRGB = MOVS.map(m => { const c = new T.Color(m.color); return [c.r,c.g,c.b]; });
+  }
+
+  /* ---- eventi ---- */
+  bind(){
+    const cv = this.canvas, ev = (t, f, o) => { cv.addEventListener(t, f, o); this.dis.push({ dispose:() => cv.removeEventListener(t, f, o) }); };
+    const setNdc = e => { const r = cv.getBoundingClientRect(); this.ndc.set(((e.clientX-r.left)/r.width)*2-1, -((e.clientY-r.top)/r.height)*2+1); };
+    ev('contextmenu', e => e.preventDefault());
+    ev('pointerdown', e => { setNdc(e); this.drag = { x:e.clientX, y:e.clientY, moved:0, btn:e.button, t:performance.now() }; this.dragging = false; try { cv.setPointerCapture(e.pointerId); } catch(_){} });
+    ev('pointermove', e => {
+      setNdc(e); this.pointerIn = true; this.mxT = this.ndc.x; this.myT = this.ndc.y;
+      if (!this.drag) return;
+      const dx = e.clientX-this.drag.x, dy = e.clientY-this.drag.y; this.drag.x = e.clientX; this.drag.y = e.clientY; this.drag.moved += Math.abs(dx)+Math.abs(dy);
+      if (this.drag.moved > 5){ this.dragging = true; this.control(dx, dy, this.drag.btn === 2 || e.shiftKey); }
+    });
+    ev('pointerup', e => {
+      setNdc(e); const d = this.drag; this.drag = null;
+      if (d && !this.dragging && performance.now()-d.t < 500){ const h = this.pick(); if (h) this.activate(h); }
+      this.dragging = false;
+    });
+    ev('pointerleave', () => { this.pointerIn = false; });
+    ev('wheel', e => { e.preventDefault(); this.wheel(e.deltaY * (e.deltaMode === 1 ? 16 : 1)); }, { passive:false });
+    this.ro = new ResizeObserver(() => this.resize()); this.ro.observe(this.host);
+    this.dis.push({ dispose:() => this.ro.disconnect() });
+  }
+  resize(){
+    const w = this.host.clientWidth, h = this.host.clientHeight; if (!w || !h) return;
+    this.w = w; this.h = h; this.renderer.setSize(w,h,false); this.camera.aspect = w/h; this.camera.updateProjectionMatrix();
+  }
+  interrupt(){ if (this.touring){ this.stopTour(); this.cb.onTourEnd(); } }
+  control(dx, dy, pan){
+    this.userT = this.t; this.interrupt();
+    if (this.focus){ this.focus.yaw -= dx*.006; this.focus.pitch = clamp(this.focus.pitch+dy*.005, .02, 1.3); return; }
+    const ph = this.phase;
+    if (ph === 'explore' || ph === 'network'){
+      const o = this.orbit;
+      if (pan){
+        const e = this.camera.matrixWorld.elements, s = o.dist*.0014;
+        o.target.x -= e[0]*dx*s; o.target.y -= e[1]*dx*s; o.target.z -= e[2]*dx*s;
+        o.target.x += e[4]*dy*s; o.target.y += e[5]*dy*s; o.target.z += e[6]*dy*s;
+        o.target.set(clamp(o.target.x,-55,55), clamp(o.target.y,0,35), clamp(o.target.z,-140,60));
+      } else { o.yaw -= dx*.005; o.pitch = clamp(o.pitch+dy*.004, .04, 1.45); }
+    } else if (ph === 'portico'){ this.pGoal = clamp(this.pGoal - dy*.0016, 0, 1); }
+    else if (ph === 'plaza'){ this.plazaZGoal = clamp(this.plazaZGoal + dy*.05, 4, 36); }
+  }
+  wheel(dy){
+    this.userT = this.t; this.interrupt();
+    if (this.focus){ this.focus.dist = clamp(this.focus.dist*Math.exp(dy*.0012), 5, 18); return; }
+    const ph = this.phase;
+    if (ph === 'explore') this.orbit.dist = clamp(this.orbit.dist*Math.exp(dy*.0012), 14, 230);
+    else if (ph === 'network') this.orbit.dist = clamp(this.orbit.dist*Math.exp(dy*.0012), 12, 120);
+    else if (ph === 'portico') this.pGoal = clamp(this.pGoal + dy*.00055, 0, 1);
+    else if (ph === 'plaza') this.plazaZGoal = clamp(this.plazaZGoal + dy*.02, 4, 36);
+  }
+  nudge(d){ if (this.phase !== 'portico') return; this.interrupt(); this.userT = this.t; this.pGoal = clamp(this.pGoal + d, 0, 1); }
+  goBay(i){ this.interrupt(); this.focus = null; this.pGoal = zToP(ITEMS[this.ui.mov*NBAY+i].pos[2] + 7); this.boostUntil = this.t + 1.3; }
+  boost(){ this.boostUntil = this.t + 1.3; }
+
+  pick(){
+    const T = this.THREE; if (this.phase === 'hero') return null;
+    const list = [];
+    this.boxes.forEach(b => { if (b.vis > .3 && b.dim > .5) list.push(b.hit); });
+    if (this.phase === 'plaza') this.portals.forEach(p => list.push(p.hit));
+    this.ray.setFromCamera(this.ndc, this.camera);
+    const h = this.ray.intersectObjects(list, false);
+    return h.length ? h[0].object.userData : null;
+  }
+  activate(h){ if (h.kind === 'box') this.cb.onPick(h.id); else if (h.kind === 'portal') this.cb.onPortal(h.m); }
+
+  /* ---- tour ---- */
+  startTour(){
+    this.touring = true; this.tourI = 0; this.tourStage = 'travel'; this.tourT = 0; this.focus = null; this.cb.onTourStep(0);
+    this.tourHi = ITEMS[this.ui.mov*NBAY].id;
+  }
+  stopTour(){ this.touring = false; this.tourHi = null; this.pGoal = zToP(this.cam.pos.z); }
+  tourGoal(){
+    const mv = MOVS[this.ui.mov], i = this.tourI;
+    if (i >= NBAY){ this.goalPos.set(mv.cx*.7, 3.6, -80); this.goalLook.set(0, 7, -106); return; }
+    const it = ITEMS[this.ui.mov*NBAY+i];
+    this.goalPos.set(mv.cx - it.side*1.3, 2.7, it.pos[2]+7.5); this.goalLook.set(it.pos[0], 2.7, it.pos[2]);
+  }
+  updateTour(dt){
+    this.tourT += dt;
+    const near = this.cam.pos.distanceTo(this.goalPos) < .8;
+    if (this.tourStage === 'travel' && (near || this.tourT > 6)){ this.tourStage = 'dwell'; this.tourT = 0; }
+    else if (this.tourStage === 'dwell' && this.tourT > (this.tourI >= NBAY ? 3.2 : 2.6)){
+      this.tourI++; this.tourStage = 'travel'; this.tourT = 0;
+      if (this.tourI > NBAY){ this.touring = false; this.tourHi = null; this.pGoal = zToP(this.cam.pos.z); this.cb.onTourEnd(); return; }
+      this.cb.onTourStep(this.tourI);
+      this.tourHi = this.tourI < NBAY ? ITEMS[this.ui.mov*NBAY+this.tourI].id : null;
+    }
+  }
+
+  /* ---- focus su un box ---- */
+  setFocus(id){
+    if (!id){ this.focus = null; return; }
+    const b = this.boxById[id]; if (!b) return; this.interrupt();
+    const f = { box:b, yaw:0, pitch:.15, dist:8.5 };
+    if (this.phase === 'portico' || this.phase === 'plaza'){ f.yaw = -b.it.side*.45; f.pitch = .14; f.dist = 8.5;
+      if (this.phase === 'portico') this.pGoal = zToP(b.it.pos[2] + 8); }
+    else { const d = this.cam.pos.clone().sub(b.cur), L = d.length() || 1; f.yaw = Math.atan2(d.x, d.z); f.pitch = clamp(Math.asin(d.y/L), .2, .65); f.dist = this.phase === 'network' ? 11 : 10; }
+    this.focus = f; this.boostUntil = this.t + 1.3;
+  }
+
+  /* ---- rete ---- */
+  setupNetwork(){
+    const key = this.ui.principle; this.netKey = key;
+    const mem = ITEMS.filter(it => key === 'all' || it.tags.includes(key));
+    this.members = new Set(mem.map(m => m.id));
+    this.edges = edgesFor(key);
+    const lists = [0,1,2].map(m => mem.filter(x => x.m === m)), ord = []; let i = 0, more = true;
+    while (more){ more = false; for (let m=0;m<3;m++) if (lists[m][i]){ ord.push(lists[m][i]); more = true; } i++; }
+    const n = ord.length, Rr = 6.5 + n*.5; this.cons = new Map();
+    ord.forEach((it,k) => { const yy = 1-2*(k+.5)/n, rr = Math.sqrt(1-yy*yy), ph = k*2.39996;
+      this.cons.set(it.id, new this.V3(Math.cos(ph)*rr*Rr, yy*Rr*.8, Math.sin(ph)*rr*Rr)); });
+  }
+
+  /* ---- ciclo ---- */
+  syncUI(){
+    const ui = this.ui;
+    if (ui.phase !== this.phase){
+      const prev = this.phase; this.phase = ui.phase; this.focus = null;
+      if (this.touring && this.phase !== 'portico'){ this.stopTour(); }
+      if (this.phase === 'plaza'){ this.plazaZ = Math.min(this.plazaZ, 36); this.plazaZGoal = 34; }
+      if (this.phase === 'explore'){ const o = this.orbit; o.target.set(0,5,-40); o.yaw = .55; o.pitch = .5; o.dist = 95; }
+      if (this.phase === 'portico'){ this.pGoal = 0; }
+      if (this.phase === 'network'){ const o = this.orbit; o.target.copy(this.CC); o.yaw = .4; o.pitch = .25; o.dist = 46; this.setupNetwork(); }
+      this.boostUntil = this.t + 1.2;
+    }
+    if (this.phase === 'network' && ui.principle !== this.netKey) this.setupNetwork();
+    const fid = ui.selectedId, cur = this.focus ? this.focus.box.it.id : null;
+    if (fid !== cur) this.setFocus(fid);
+    if (ui.tour && !this.touring && this.phase === 'portico') this.startTour();
+    if (!ui.tour && this.touring) this.stopTour();
+  }
+  tick(){
+    if (!this.alive) return;
+    const now = performance.now()/1000, dt = Math.min(.05, now - this.last); this.last = now; this.t += dt;
+    this.syncUI(); this.updateUniforms(dt); this.updateBoxes(dt); this.updateLinks(dt);
+    this.computeGoal(dt); this.updateCamera(dt); this.updateHover(dt);
+    this.renderer.render(this.scene, this.camera);
+    this.raf = requestAnimationFrame(() => this.tick());
+  }
+  updateUniforms(dt){
+    const ph = this.phase, ui = this.ui, U = this.U;
+    this.diss = damp(this.diss, ph === 'network' ? 1 : 0, 1.4, dt);
+    this.wallD = damp(this.wallD, ph === 'explore' ? .3 : 1, 2, dt);
+    for (let m=0;m<3;m++) this.movVis[m] = damp(this.movVis[m], ph === 'explore' ? (ui.filters[m] ? 1 : .04) : 1, 3, dt);
+    const fogT = { hero:.0005, plaza:.0105, explore:.0042, portico:.0085, network:.0055 }[ph];
+    this.fog = damp(this.fog, fogT, 1.6, dt);
+    this.boostA = damp(this.boostA, ph === 'hero' ? 2.2 : 1, 1.6, dt);
+    this.minPx = damp(this.minPx, (ph === 'hero' ? 1.8 : 1.2)*this.pr, 1.6, dt);
+    this.scene.fog.density = this.fog;
+    const th = Math.tan(this.cam.fov*Math.PI/360)*2;
+    U.uTime.value = this.t; U.uScale.value = this.h*this.pr/th; U.uDissolve.value = this.diss; U.uWallDensity.value = this.wallD;
+    U.uFog.value = this.fog; U.uMinPx.value = this.minPx; U.uBoost.value = this.boostA; U.uMovVis.value.set(this.movVis[0], this.movVis[1], this.movVis[2]);
+  }
+  updateBoxes(dt){
+    const ph = this.phase, ui = this.ui, ang = this.t*.12, ca = Math.cos(ang), sa = Math.sin(ang);
+    this.boxes.forEach(b => {
+      const it = b.it, net = ph === 'network';
+      if (net && this.cons.has(it.id)){ const c = this.cons.get(it.id); b.tgt.set(this.CC.x + c.x*ca + c.z*sa, this.CC.y + c.y, this.CC.z - c.x*sa + c.z*ca); }
+      else b.tgt.copy(b.home);
+      b.cur.lerp(b.tgt, 1 - Math.exp(-dt*(net ? 1.8 : 2.4)*(.7+.3*b.rnd)));
+      b.grp.position.copy(b.cur);
+      const visT = ph === 'explore' ? (ui.filters[it.m] ? 1 : 0) : 1;
+      const dimT = net && !this.members.has(it.id) ? .15 : 1;
+      b.vis = damp(b.vis, visT, 3, dt); b.dim = damp(b.dim, dimT, 2.5, dt);
+      const hovT = this.hover && this.hover.kind === 'box' && this.hover.id === it.id ? 1 : 0;
+      b.hov = damp(b.hov, hovT, 10, dt);
+      const selT = (this.focus && this.focus.box === b) || this.tourHi === it.id ? 1 : 0;
+      b.sel = damp(b.sel, selT, 5, dt);
+      const base = b.vis*b.dim;
+      b.wmat.opacity = base*(.72 + .28*b.hov + .2*b.sel);
+      b.pmat.opacity = base*(.8 + .2*b.hov); b.pmat.size = .075 + .03*b.hov;
+      b.plmat.opacity = base*.42; b.ring.material.opacity = base*(.5+.5*b.hov);
+      b.hmat.opacity = base*(.1 + .5*b.hov + .35*b.sel);
+      const sc = 1 + .12*b.hov + .08*b.sel; b.spin.scale.set(sc,sc,sc);
+      b.spin.rotation.y += dt*(.3 + .5*b.hov); b.spin.rotation.x = Math.sin(this.t*.4 + b.rnd*9)*.12;
+      b.grp.visible = base > .01;
+    });
+    this.portals.forEach(p => {
+      const hovT = this.hover && this.hover.kind === 'portal' && this.hover.m === p.m ? 1 : 0;
+      p.hov = damp(p.hov, hovT, 8, dt); p.mat.opacity = .16 + .3*p.hov;
+    });
+  }
+  updateLinks(dt){
+    const want = this.phase === 'network' ? .6 : 0; this.linkA = damp(this.linkA, want, 2, dt);
+    this.linkMat.opacity = this.linkA; this.links.visible = this.linkA > .01;
+    if (!this.links.visible) return;
+    const e = this.edges, n = Math.min(e.length, 40);
+    for (let k=0;k<n;k++){
+      const a = this.boxById[e[k][0]], b = this.boxById[e[k][1]], ca = this.movRGB[a.it.m], cb = this.movRGB[b.it.m];
+      this.linkPos.set([a.cur.x,a.cur.y,a.cur.z,b.cur.x,b.cur.y,b.cur.z], k*6); this.linkCol.set([ca[0],ca[1],ca[2],cb[0],cb[1],cb[2]], k*6);
+    }
+    const g = this.links.geometry; g.setDrawRange(0, n*2); g.attributes.position.needsUpdate = true; g.attributes.color.needsUpdate = true;
+  }
+  computeGoal(dt){
+    const V3 = this.V3; if (!this.goalPos){ this.goalPos = new V3(); this.goalLook = new V3(); this.goalFov = 30; }
+    this.mx = damp(this.mx, this.mxT, 3, dt||1); this.my = damp(this.my, this.myT, 3, dt||1);
+    const gp = this.goalPos, gl = this.goalLook, ph = this.phase, ui = this.ui;
+    this.k = 2.4;
+    if (this.focus){
+      const f = this.focus, B = f.box.cur, cp = Math.cos(f.pitch);
+      const dir = new V3(Math.sin(f.yaw)*cp, Math.sin(f.pitch), Math.cos(f.yaw)*cp);
+      gp.copy(B).addScaledVector(dir, f.dist); gl.copy(B); gl.y += .1;
+      if (this.w > 820){ const right = new V3().crossVectors(dir.clone().negate(), new V3(0,1,0)).normalize(), s = f.dist*.22; gp.addScaledVector(right,-s); gl.addScaledVector(right,-s); }
+      gp.y = Math.max(gp.y, .8); this.goalFov = 50; this.k = this.t - this.userT < .25 ? 9 : 3; if (this.t < this.boostUntil) this.k = Math.max(this.k, 3.6); return;
+    }
+    if (ph === 'hero'){
+      const yaw = .62 + Math.sin(this.t*.07)*.2 + this.mx*.08, pitch = .62, dist = 245 + Math.sin(this.t*.23)*8, cp = Math.cos(pitch);
+      gl.set(0,-4,-46); gp.set(Math.sin(yaw)*cp*dist, Math.sin(pitch)*dist-4, -46+Math.cos(yaw)*cp*dist);
+      this.goalFov = 30; this.k = 2.2;
+    } else if (ph === 'plaza'){
+      this.plazaZ = damp(this.plazaZ, this.plazaZGoal, 4, dt||1);
+      gp.set(this.mx*2.4, 2.3, this.plazaZ); gl.set(this.mx*3.5, 6.2+this.my*1.2, this.plazaZ-30); this.goalFov = 55;
+    } else if (ph === 'explore' || ph === 'network'){
+      const o = this.orbit, cp = Math.cos(o.pitch);
+      gp.set(o.target.x + Math.sin(o.yaw)*cp*o.dist, o.target.y + Math.sin(o.pitch)*o.dist, o.target.z + Math.cos(o.yaw)*cp*o.dist);
+      gl.copy(o.target); this.goalFov = 50;
+    } else if (ph === 'portico'){
+      const mv = MOVS[ui.mov];
+      if (this.touring){ this.tourGoal(); this.goalFov = 58; this.k = 1.15; }
+      else { const z = pToZ(this.pGoal); gp.set(mv.cx + this.mx*.6, 2.4, z); gl.set(mv.cx + this.mx*3.5, 3.1+this.my*1.4, z-12); this.goalFov = 58; }
+    }
+    if (this.t - this.userT < .25) this.k = Math.max(this.k, 9);
+    if (this.t < this.boostUntil) this.k = Math.max(this.k, 4.2);
+  }
+  applyCamera(){
+    this.camera.position.copy(this.cam.pos); this.camera.lookAt(this.cam.look);
+    if (Math.abs(this.camera.fov - this.cam.fov) > .01){ this.camera.fov = this.cam.fov; this.camera.updateProjectionMatrix(); }
+    this.camera.updateMatrixWorld();
+  }
+  updateCamera(dt){
+    if (this.phase === 'portico' && this.touring) this.updateTour(dt);
+    const a = 1 - Math.exp(-this.k*dt), c = this.cam;
+    c.pos.lerp(this.goalPos, a); c.look.lerp(this.goalLook, Math.min(1, a*1.25)); c.fov += (this.goalFov - c.fov)*a;
+    this.applyCamera();
+    if (this.phase === 'portico'){ const p = zToP(c.pos.z); if (Math.abs(p - this.pSent) > .0015){ this.pSent = p; this.p = p; this.cb.onProgress(p); } }
+  }
+  updateHover(){
+    const T = this.THREE; let h = null;
+    if (this.pointerIn && !this.dragging && this.phase !== 'hero') h = this.pick();
+    const key = h ? (h.kind + (h.id || h.m)) : '';
+    if (key !== this.hoverKey){ this.hoverKey = key; this.hover = h;
+      this.canvas.style.cursor = h ? 'pointer' : (this.phase === 'explore' || this.phase === 'network' ? 'grab' : 'default'); }
+    if (!h){ if (this.labelOn){ this.labelOn = false; this.cb.onHover(null); } return; }
+    const v = new this.V3();
+    if (h.kind === 'box'){ const b = this.boxById[h.id]; v.copy(b.cur); v.y += 2.4; } else { v.set(MOVS[h.m].cx, 11.5, 0); }
+    v.project(this.camera);
+    this.labelOn = true;
+    this.cb.onHover({ x:(v.x*.5+.5)*this.w, y:(-v.y*.5+.5)*this.h, kind:h.kind, id:h.id, m:h.m });
+  }
+
+  dispose(){
+    this.alive = false; cancelAnimationFrame(this.raf);
+    this.dis.forEach(d => { try { d.dispose(); } catch(_){} });
+    this.scene.traverse(o => { if (o.geometry && o.geometry.dispose) o.geometry.dispose(); if (o.material && o.material.dispose) o.material.dispose(); });
+    this.renderer.dispose();
+    try { this.renderer.forceContextLoss(); } catch(_){}
+    if (this.canvas.parentNode) this.canvas.parentNode.removeChild(this.canvas);
+  }
+}
+</script>
+
+<script id="ui-src">
+const { useState, useEffect, useRef, useLayoutEffect, useCallback } = React;
+const html = htm.bind(React.createElement);
+
+function Icon({ name, size = 14, stroke = 1.5 }){
+  const L = window.lucide, def = L && L.icons ? L.icons[name] : null;
+  if (!def) return html`<span style=${{ display:'inline-block', width:size, height:size }}></span>`;
+  const kids = def.iconNode ? def.iconNode : (Array.isArray(def) && typeof def[0] === 'string' ? (def[2] || []) : def);
+  return React.createElement('svg', { width:size, height:size, viewBox:'0 0 24 24', fill:'none', stroke:'currentColor', strokeWidth:stroke, strokeLinecap:'round', strokeLinejoin:'round', 'aria-hidden':true },
+    kids.map((k, i) => React.createElement(k[0], Object.assign({}, k[1], { key:i }))));
+}
+
+const MODES = [
+  { k:'explore', icon:'Orbit',    label:'Esplorazione Libera', short:'Esplora' },
+  { k:'portico', icon:'Landmark', label:'Portici Cronologici', short:'Portici' },
+  { k:'network', icon:'Network',  label:'Rete Metodologica',   short:'Rete' }
+];
+const Y0 = 1958, Y1 = 1972;
+
+function Timeline({ phase, mov, filters, principle, members, selectedId, prog, onTick }){
+  const box = useRef(null), [h, setH] = useState(420), [tip, setTip] = useState(null);
+  useLayoutEffect(() => {
+    const el = box.current; if (!el) return;
+    const ro = new ResizeObserver(() => setH(el.clientHeight || 420)); ro.observe(el); setH(el.clientHeight || 420);
+    return () => ro.disconnect();
+  }, []);
+  const PAD = 12, yOf = y => PAD + (y - Y0)/(Y1 - Y0)*(h - 2*PAD), xOf = m => 40 + m*14;
+  const z = pToZ(prog), bayF = clamp((-z - 6)/BAY, 0, NBAY - 1);
+  const lo = Math.floor(bayF), hi = Math.min(NBAY - 1, lo + 1), yr = YEARS[mov][lo] + (YEARS[mov][hi] - YEARS[mov][lo])*(bayF - lo);
+  const edges = phase === 'network' ? edgesFor(principle) : [];
+  const years = []; for (let y = Y0; y <= Y1; y += 2) years.push(y);
+  const opac = it => {
+    if (phase === 'explore') return filters[it.m] ? 1 : .15;
+    if (phase === 'portico') return it.m === mov ? 1 : .45;
+    if (phase === 'network') return members.has(it.id) ? 1 : .2;
+    return 1;
+  };
+  return html`<div className="timeline" ref=${box} aria-label="Timeline cronologica">
+    <div className="tl-title">${Y0} → ${Y1}</div>
+    <svg width="130" height=${h} aria-hidden="true">
+      <defs>${edges.map(([a, b], k) => { const A = ITEM_BY_ID[a], B = ITEM_BY_ID[b];
+        return html`<linearGradient key=${k} id=${'g' + k} gradientUnits="userSpaceOnUse" x1=${xOf(A.m)} y1=${yOf(A.year)} x2=${xOf(B.m)} y2=${yOf(B.year) + (A.year === B.year ? .01 : 0)}>
+          <stop offset="0" stopColor=${MOVS[A.m].color}/><stop offset="1" stopColor=${MOVS[B.m].color}/></linearGradient>`; })}</defs>
+      ${years.map(y => html`<g key=${y}><line x1="92" x2="98" y1=${yOf(y)} y2=${yOf(y)} stroke="rgba(233,228,214,.4)"/>
+        <text x="103" y=${yOf(y) + 3.5} fill="#8d909b" fontSize="10" fontFamily="IBM Plex Mono, monospace">${y}</text></g>`)}
+      ${MOVS.map((mv, m) => html`<line key=${m} x1=${xOf(m)} x2=${xOf(m)} y1=${yOf(Y0)} y2=${yOf(Y1)} stroke=${mv.color} strokeOpacity=${phase === 'portico' && m === mov ? .55 : .25}/>`)}
+      ${edges.map(([a, b], k) => { const A = ITEM_BY_ID[a], B = ITEM_BY_ID[b], xa = xOf(A.m), xb = xOf(B.m), ya = yOf(A.year), yb = yOf(B.year);
+        const cx = Math.min(xa, xb) - 12 - Math.abs(ya - yb)*.1;
+        return html`<path key=${k} d=${`M${xa} ${ya} Q${cx} ${(ya + yb)/2} ${xb} ${yb}`} fill="none" stroke=${`url(#g${k})`} strokeOpacity=".85"/>`; })}
+      ${phase === 'portico' && html`<g><line x1="30" x2="92" y1=${yOf(yr)} y2=${yOf(yr)} stroke=${MOVS[mov].color} strokeDasharray="2 3"/>
+        <rect x=${xOf(mov) - 4} y=${yOf(yr) - 4} width="8" height="8" fill=${MOVS[mov].color}/></g>`}
+    </svg>
+    ${ITEMS.map(it => html`<button key=${it.id} className=${'tl-dot' + (selectedId === it.id ? ' sel' : '')}
+        style=${{ left:xOf(it.m) - 9, top:yOf(it.year) - 9, opacity:opac(it), '--c':MOVS[it.m].color }}
+        aria-label=${it.label + ' ' + it.year}
+        onMouseEnter=${() => setTip(it.id)} onMouseLeave=${() => setTip(null)} onFocus=${() => setTip(it.id)} onBlur=${() => setTip(null)}
+        onClick=${() => onTick(it)}><i></i></button>`)}
+    ${tip && html`<div className="tl-tip" style=${{ top:yOf(ITEM_BY_ID[tip].year), right:130 - xOf(ITEM_BY_ID[tip].m) + 14, '--c':MOVS[ITEM_BY_ID[tip].m].color }}>${ITEM_BY_ID[tip].code} · ${ITEM_BY_ID[tip].year}</div>`}
+  </div>`;
+}
+
+function Drawer({ item, onClose, onSelect }){
+  const mv = MOVS[item.m], links = linksFor(item), prim = PNAME[item.tags[0]];
+  return html`<aside className="drawer" style=${{ '--c':mv.color }} aria-label="Scheda opera">
+    <div className="punch"></div>
+    <div className="scroll">
+      <header>
+        <div><div className="code">${item.code}</div><div className="badge"><i></i>${mv.name}</div></div>
+        <button className="iconbtn" onClick=${onClose} aria-label="Chiudi scheda"><${Icon} name="X" size=${15}/></button>
+      </header>
+      <dl className="specs">
+        <div><dt>Codice</dt><dd>${item.label}</dd></div>
+        <div><dt>Anno</dt><dd>${item.year}</dd></div>
+        <div><dt>Principio</dt><dd>${item.tags.map(t => PNAME[t]).join(' · ')}</dd></div>
+        <div><dt>Collocazione</dt><dd>Portico ${mv.short} · campata 0${item.i + 1}/06</dd></div>
+      </dl>
+      <div className="media" role="img" aria-label="Segnaposto per il media interattivo">Media interattivo<br/>segnaposto</div>
+      <p className="ph">[TITOLO_OPERA] — [ARTISTA_NOME], [TECNICA], [DIMENSIONI]. Testo segnaposto per la descrizione dell'opera e dell'artista: contesto, metodo e riferimenti da definire. Principio guida: ${prim}.</p>
+      <h3>Connessioni trasversali</h3>
+      <div className="links">
+        ${links.map(o => html`<button key=${o.id} className="link" style=${{ '--c':MOVS[o.m].color }} onClick=${() => onSelect(o.id)}>
+          <i></i><span>${o.code} // ${MOVS[o.m].short}<small>${o.year} · ${o.tags.filter(t => item.tags.includes(t)).map(t => PNAME[t]).join(' · ')}</small></span>
+          <${Icon} name="Link2" size=${14}/></button>`)}
+      </div>
+    </div>
+  </aside>`;
+}
+
+function App(){
+  const [phase, setPhase] = useState('hero');
+  const [mov, setMov] = useState(1);
+  const [principle, setPrinciple] = useState('all');
+  const [filters, setFilters] = useState([true, true, true]);
+  const [selectedId, setSelectedId] = useState(null);
+  const [touring, setTouring] = useState(false);
+  const [tourIdx, setTourIdx] = useState(0);
+  const [prog, setProg] = useState(0);
+  const [err, setErr] = useState(null);
+  const hostRef = useRef(null), engRef = useRef(null), labelRef = useRef(null), cbRef = useRef({});
+  const selected = selectedId ? ITEM_BY_ID[selectedId] : null;
+
+  const select = useCallback(id => {
+    setTouring(false); setSelectedId(id);
+    const it = ITEM_BY_ID[id]; if (it && phaseRef.current === 'portico') setMov(it.m);
+  }, []);
+  const phaseRef = useRef(phase); phaseRef.current = phase;
+  cbRef.current = {
+    onPick: id => select(id),
+    onPortal: m => { setMov(m); setSelectedId(null); setPhase('portico'); },
+    onProgress: p => setProg(p),
+    onTourStep: i => setTourIdx(i),
+    onTourEnd: () => setTouring(false),
+    onHover: h => {
+      const el = labelRef.current; if (!el) return;
+      if (!h){ el.style.opacity = 0; return; }
+      const isBox = h.kind === 'box', it = isBox ? ITEM_BY_ID[h.id] : null, mv = MOVS[isBox ? it.m : h.m];
+      el.textContent = isBox ? it.label + ' · ' + it.year : 'Accedi // Portico ' + mv.short;
+      el.style.setProperty('--c', mv.color);
+      el.style.transform = `translate(${Math.round(Math.min(h.x + 14, window.innerWidth - 230))}px,${Math.round(h.y - 12)}px)`;
+      el.style.opacity = 1;
+    }
+  };
+
+  useEffect(() => {
+    let eng;
+    try {
+      eng = new Engine(THREE, hostRef.current, {
+        onPick: id => cbRef.current.onPick(id), onPortal: m => cbRef.current.onPortal(m), onProgress: p => cbRef.current.onProgress(p),
+        onTourStep: i => cbRef.current.onTourStep(i), onTourEnd: () => cbRef.current.onTourEnd(), onHover: h => cbRef.current.onHover(h)
+      });
+    } catch (e){ setErr(String(e && e.message || e)); return; }
+    engRef.current = eng;
+    return () => { eng.dispose(); engRef.current = null; };
+  }, []);
+  useEffect(() => { if (engRef.current) engRef.current.ui = { phase, mov, principle, filters, selectedId, tour:touring }; }, [phase, mov, principle, filters, selectedId, touring]);
+
+  useEffect(() => {
+    const onKey = e => {
+      if (e.key === 'Escape'){ if (selectedId) setSelectedId(null); else if (touring) setTouring(false); }
+      const eng = engRef.current; if (!eng || phase !== 'portico' || selectedId) return;
+      if (e.key === 'ArrowUp' || e.key === 'ArrowRight') eng.nudge(.05);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') eng.nudge(-.05);
+    };
+    window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
+  }, [selectedId, touring, phase]);
+
+  const goMode = k => { setSelectedId(null); setTouring(false); setPhase(k); };
+  const onTick = it => {
+    const eng = engRef.current; if (!eng) return;
+    if (phase === 'portico'){ setSelectedId(null); setTouring(false); if (it.m !== mov) setMov(it.m);
+      requestAnimationFrame(() => { eng.ui.mov = it.m; eng.goBay(it.i); }); }
+    else if (phase !== 'hero'){ setSelectedId(it.id); }
+  };
+
+  const members = new Set(ITEMS.filter(it => principle === 'all' || it.tags.includes(principle)).map(it => it.id));
+  const z = pToZ(prog), bay = clamp(Math.floor(-z/BAY), 0, NBAY - 1);
+  const parts = [];
+  if (phase === 'hero') parts.push(['ARCHIVIO', 0], ['PANORAMICA', 1]);
+  else if (phase === 'plaza') parts.push(['ARCHIVIO', 0], ["PIAZZA D'INGRESSO", 1]);
+  else if (phase === 'explore') parts.push(['ESPLORAZIONE LIBERA', selected ? 0 : 1]);
+  else if (phase === 'network') parts.push(['RETE METODOLOGICA', selected ? 0 : 1]);
+  else { parts.push(['PORTICO: ' + MOVS[mov].name, 0]);
+    if (!selected) parts.push([z > 0 ? 'INGRESSO' : z < -74 ? 'PIAZZA DELLA CONVERGENZA' : 'ANNO ' + YEARS[mov][bay], 1]); }
+  if (phase === 'network' && !selected) parts.push([PRINCIPLES.find(p => p.key === principle).label.toUpperCase(), 1]);
+  if (selected) parts.push([selected.code, 0], ['ANNO ' + selected.year, 1]);
+  const swatch = selected ? MOVS[selected.m].color : (phase === 'portico' ? MOVS[mov].color : null);
+
+  const tourItem = touring && tourIdx < NBAY ? ITEMS[mov*NBAY + tourIdx] : null;
+
+  return html`<div className="stage" role="application" aria-label="Archivio 3D di arte digitale">
+    <div className="stage" ref=${hostRef}></div>
+    ${err && html`<div className="err">WebGL non disponibile<br/>${err}</div>`}
+    <div className="hud">
+      <div className="crumb">
+        <div className="path">${swatch && html`<span className="sw" style=${{ '--c':swatch }}></span>`}
+          ${parts.map(([t, cur], i) => html`<span key=${i} style=${{ display:'contents' }}>${i > 0 && html`<span className="sep">/</span>`}<span className=${cur ? 'cur' : 'dim'}>${t}</span></span>`)}
+        </div>
+        ${phase !== 'hero' && html`<button className="iconbtn" onClick=${() => { setSelectedId(null); setTouring(false); setPhase('hero'); }} aria-label="Torna alla panoramica" title="Panoramica"><${Icon} name="Home" size=${15}/></button>`}
+      </div>
+      <div className="stamp">Asse Z = tempo<br/>Asse X = movimenti<br/><b>${Y0}–${Y1}</b></div>
+
+      ${phase === 'hero' && html`<div className="hero">
+        <h1>Archivio delle<br/>Origini Digitali</h1>
+        <p>Arte Programmata · Fluxus · Computer Art</p>
+        <div className="legend">${MOVS.map(m => html`<span key=${m.key} style=${{ '--c':m.color }}><i></i>${m.name}</span>`)}</div>
+        <button className="enter" onClick=${() => setPhase('plaza')}>Enter</button>
+        <div className="drop"></div>
+      </div>`}
+
+      ${phase !== 'hero' && html`<${Timeline} phase=${phase} mov=${mov} filters=${filters} principle=${principle} members=${members} selectedId=${selectedId} prog=${prog} onTick=${onTick}/>`}
+      ${selected && html`<${Drawer} item=${selected} onClose=${() => setSelectedId(null)} onSelect=${select}/>`}
+
+      ${phase !== 'hero' && html`<div className="dock">
+        <div className="hint">${phase === 'plaza' ? 'Scorri per avanzare · clicca un portale' : phase === 'explore' ? 'Trascina = orbita · Maiusc+trascina = pan · rotella = zoom · clicca un box' : phase === 'portico' ? 'Scorri o trascina per avanzare · frecce da tastiera' : 'Trascina = orbita · rotella = zoom · clicca un box'}</div>
+        ${phase === 'plaza' && html`<div className="subbar"><span className="lbl">Entra</span>
+          ${MOVS.map((m, i) => html`<button key=${m.key} className="chip go" style=${{ '--c':m.color }} onClick=${() => { setMov(i); setPhase('portico'); }}><span className="dot"></span>${m.short}</button>`)}</div>`}
+        ${phase === 'explore' && html`<div className="subbar"><span className="lbl">Filtri</span>
+          ${MOVS.map((m, i) => html`<button key=${m.key} className="chip" aria-pressed=${filters[i]} style=${{ '--c':m.color }}
+            onClick=${() => setFilters(f => f.map((v, j) => j === i ? !v : v))}><span className="dot"></span>${m.short}</button>`)}</div>`}
+        ${phase === 'portico' && html`<div className="subbar">
+          ${MOVS.map((m, i) => html`<button key=${m.key} className="chip" aria-pressed=${mov === i} style=${{ '--c':m.color }}
+            onClick=${() => { setMov(i); setSelectedId(null); setTouring(false); }}><span className="dot"></span>${m.short}</button>`)}
+          <button className="chip go" onClick=${() => { setSelectedId(null); setTouring(t => !t); }}>
+            <${Icon} name=${touring ? 'Square' : 'Play'} size=${12}/>${touring ? 'Ferma visita' : 'Avvia Visita Guidata'}</button>
+          ${touring && html`<span className="tourline">${tourItem ? tourItem.code + ' // ' + tourItem.year : 'Piazza della Convergenza'}</span>`}</div>`}
+        ${phase === 'network' && html`<div className="subbar"><span className="lbl">Principio</span>
+          ${PRINCIPLES.map(p => html`<button key=${p.key} className="chip" aria-pressed=${principle === p.key} onClick=${() => setPrinciple(p.key)}>${p.label}</button>`)}</div>`}
+        <div className="modebar" role="group" aria-label="Modalità di visualizzazione">
+          ${MODES.map(m => html`<button key=${m.k} aria-pressed=${phase === m.k} onClick=${() => goMode(m.k)}>
+            <${Icon} name=${m.icon} size=${15}/><span className="cap-l">${m.label}</span><span className="cap-s">${m.short}</span></button>`)}
+        </div>
+      </div>`}
+      <div className="hover-label" ref=${labelRef}></div>
+    </div>
+  </div>`;
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(React.createElement(App));
+</script>
+
+</body></html>
